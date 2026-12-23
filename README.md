@@ -1,2 +1,2 @@
 # background-remover
-Removes background in images
+Edits background images using https://huggingface.co/Xenova/modnet
