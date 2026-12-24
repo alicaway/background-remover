@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Background Remover</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 32px 16px; color: #1c2430; background: #f6f7f9; }
+  h1 { margin: 0 0 4px; }
+  .panel { background: #fff; border: 1px solid #d5dae1; border-radius: 12px; padding: 20px; margin-top: 20px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
+  button { font: inherit; padding: 8px 16px; border: 0; border-radius: 8px; background: #1d5fd1; color: #fff; cursor: pointer; }
+  button:disabled { background: #68717e; cursor: not-allowed; }
+  /* The checkerboard shows which parts are transparent */
+  canvas { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; background: repeating-conic-gradient(#d9dde3 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>Background Remover</h1>
+  <p>Works best on photos of people. Your photo stays on your device.</p>
+
+  <div class="panel">
+    <label for="file">Choose a photo</label><br>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp" disabled>
+    <p id="status" role="status">Loading the model. The first visit takes longest.</p>
+  </div>
+
+  <div class="panel" id="result" hidden>
+    <canvas id="canvas" role="img" aria-label="Your photo with the background removed"></canvas>
+    <div class="controls">
+      <label><input type="checkbox" id="useColor"> Fill background</label>
+      <label>Color <input type="color" id="color" value="#4f8ff7"></label>
+      <button id="download">Download PNG</button>
+    </div>
+  </div>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("canvas");
+  let cutout = null; // the person, on a transparent background
+
+  // Draw the background color (if chosen), then the person on top
+  function draw() {
+    if (!cutout) return;
+    canvas.width = cutout.width;
+    canvas.height = cutout.height;
+    const ctx = canvas.getContext("2d");
+    if ($("useColor").checked) {
+      ctx.fillStyle = $("color").value;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(cutout, 0, 0);
+  }
+
+  $("useColor").onchange = draw;
+  $("color").oninput = () => { $("useColor").checked = true; draw(); };
+
+  $("download").onclick = () => {
+    canvas.toBlob((blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "background-removed.png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  };
+
+  try {
+    // 1. Load the library and the model (the browser caches the model)
+    const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0");
+    const removeBackground = await pipeline("background-removal", "Xenova/modnet", { dtype: "fp32" });
+    $("status").textContent = "Ready. Choose a photo.";
+    $("file").disabled = false;
+
+    // 2. Run the model whenever a photo is chosen
+    $("file").onchange = async () => {
+      const photo = $("file").files[0];
+      if (!photo) return;
+      $("file").disabled = true;
+      $("status").textContent = "Removing the background...";
+      const url = URL.createObjectURL(photo);
+      try {
+        const output = await removeBackground(url);
+        cutout = (Array.isArray(output) ? output[0] : output).toCanvas();
+        draw();
+        $("result").hidden = false;
+        $("status").textContent = "Done. Choose another photo to go again.";
+      } catch (error) {
+        console.error(error);
+        $("status").textContent = "That photo didn't work. Try a different one.";
+      } finally {
+        URL.revokeObjectURL(url);
+        $("file").disabled = false;
+        $("file").value = "";
+      }
+    };
+  } catch (error) {
+    console.error(error);
+    $("status").textContent = "The model couldn't load. Check your connection and refresh.";
+  }
+</script>
+</body>
+</html>
