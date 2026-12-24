@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Background Remover</title>
+</head>
+<body>
+    <p id="status">Loading...</p>
+
+    <!-- A page that can run modern javascript -->
+    <script type="module">
+        const statusText = document.getElementById("status");
+        console.log("Script is running");
+
+        try {
+            // Get the Library
+            const {pipeline} = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0");
+            console.log(pipeline)
+
+            // Pull the Model
+            const removeBackground = await pipeline("background-removal", "Xenova/modnet", {
+                dtype: "fp32",
+                progress_callback: (info) => console.log(info.status, info.file),
+            });
+
+            statusText.textContent = "Ready!";
+
+        } catch (error) {
+            // Handle Failures
+            console.error(error);
+            statusText.textContent = "The model couldn't load.";
+        }
+    </script>
+</body>
+</html>
